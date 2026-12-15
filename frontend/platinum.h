@@ -158,6 +158,11 @@ struct PtFuncs
             if (fseek(f, 0x0C, SEEK_SET) != 0 || fread(code, 1, 4, f) != 4) code[0] = 0;
             fclose(f);
         }
+        InitCode(code, fw, names);
+    }
+
+    void InitCode(const std::string& code, const FuncWatch& fw, std::vector<std::string>& names)
+    {
         // (Diamond and Pearl: the same engine, their table has Platinum's names: tools/port_family.py.)
         on = IsGame(code, "CPUE") || IsGame(code, "ADAE") || IsGame(code, "APAE");
         dp = IsGame(code, "ADAE") || IsGame(code, "APAE");

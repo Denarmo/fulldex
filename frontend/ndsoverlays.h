@@ -22,8 +22,26 @@ public:
 
     bool Open(const std::string& path)
     {
+        Mem = nullptr;
+        MemSize = 0;
         F = fopen(path.c_str(), "rb");
         if (!F) return false;
+        return InitHeader();
+    }
+    bool OpenMemory(const uint8_t* data, size_t size)
+    {
+        if (F) { fclose(F); F = nullptr; }
+        Mem = data;
+        MemSize = size;
+        Cache.clear();
+        if (!Mem || MemSize < 0x58) return false;
+        return InitHeader();
+    }
+    ~NdsOverlays() { if (F) fclose(F); }
+
+private:
+    bool InitHeader()
+    {
         uint8_t h[0x58];
         if (!ReadAt(0, h, sizeof h)) return false;
         memcpy(&FatOff, h + 0x48, 4);
@@ -35,7 +53,7 @@ public:
         Table.resize(ovtSize);
         return ovtSize == 0 || ReadAt(ovtOff, Table.data(), ovtSize);
     }
-    ~NdsOverlays() { if (F) fclose(F); }
+public:
 
     // Overlay `id` (its number in the overlay table), or null when it is not in the ROM.
     const Overlay* Get(uint32_t id)
@@ -61,13 +79,21 @@ public:
 
 private:
     FILE* F = nullptr;
+    const uint8_t* Mem = nullptr;
+    size_t MemSize = 0;
     uint32_t FatOff = 0;
     std::vector<uint8_t> Table;
     std::map<uint32_t, Overlay> Cache;
 
     bool ReadAt(uint32_t off, void* out, size_t n)
     {
-        return fseek(F, (long)off, SEEK_SET) == 0 && fread(out, 1, n, F) == n;
+        if (Mem)
+        {
+            if ((size_t)off + n > MemSize) return false;
+            memcpy(out, Mem + off, n);
+            return true;
+        }
+        return F && fseek(F, (long)off, SEEK_SET) == 0 && fread(out, 1, n, F) == n;
     }
 
     // Nintendo's backward LZ (the ARM9 binary's and overlays' compression), as

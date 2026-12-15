@@ -42,6 +42,26 @@ public:
     bool Load(const std::string& path)
     {
         std::ifstream f(path);
+        return LoadStream(f, path.c_str(), nullptr, 0);
+    }
+
+    bool LoadFromMemory(const char* text, size_t len, const uint8_t* romData, size_t romSize, const char* label = "embedded")
+    {
+        if (!text || !len) return false;
+        std::istringstream f(std::string(text, len));
+        return LoadStream(f, label, romData, romSize);
+    }
+
+    bool LoadStream(std::istream& f, const char* label, const uint8_t* romData, size_t romSize)
+    {
+        Funcs.clear();
+        Last.clear();
+        Bitmap.clear();
+        JitBitmap.clear();
+        ByAddr.clear();
+        ByName.clear();
+        Enters.clear();
+        Frame = 0;
         std::string line;
         while (std::getline(f, line))
         {
@@ -76,8 +96,35 @@ public:
             ByAddr[a].push_back((int)i);
             ByName.emplace(Funcs[i].name, (int)i);
         }
-        fprintf(stderr, "[funcwatch] %zu functions from %s\n", Funcs.size(), path.c_str());
+        fprintf(stderr, "[funcwatch] %zu functions from %s\n", Funcs.size(), label);
+        if (romData && romSize) return !Funcs.empty() && FillFirstBytesMemory(romData, romSize);
         return !Funcs.empty() && FillFirstBytes(RomPath);
+    }
+
+    bool FillFirstBytesMemory(const uint8_t* romData, size_t romSize)
+    {
+        size_t pending = 0, filled = 0;
+        for (const Func& fn : Funcs) pending += fn.pending;
+        if (!pending) return true;
+        NdsOverlays rom;
+        if (!rom.OpenMemory(romData, romSize)) return false;
+        for (Func& fn : Funcs)
+        {
+            if (!fn.pending) continue;
+            fn.pending = false;
+            fn.check = false;
+            if (fn.module.size() < 3 || fn.module.compare(0, 2, "ov") != 0) continue;
+            char* end = nullptr;
+            const unsigned long id = strtoul(fn.module.c_str() + 2, &end, 10);
+            if (!end || *end) continue;
+            const NdsOverlays::Overlay* ov = rom.Get((uint32_t)id);
+            if (!ov || fn.addr < ov->ram || fn.addr - ov->ram + 4 > ov->data.size()) continue;
+            memcpy(&fn.first, &ov->data[fn.addr - ov->ram], 4);
+            fn.check = true;
+            filled++;
+        }
+        fprintf(stderr, "[funcwatch] first bytes of %zu of %zu overlay functions from memory\n", filled, pending);
+        return true;
     }
 
     // The ROM whose overlays FillFirstBytes reads, when Load finds a table that needs it.

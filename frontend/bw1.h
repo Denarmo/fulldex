@@ -69,8 +69,13 @@ public:
             if (fseek(f, 0x0C, SEEK_SET) != 0 || fread(code, 1, 4, f) != 4) code[0] = 0;
             fclose(f);
         }
+        InitCode(code, fw, names);
+    }
+
+    void InitCode(const std::string& code, const FuncWatch& fw, std::vector<std::string>& names)
+    {
         on = IsGame(code, "IRBO") || IsGame(code, "IRAO");
-        regionalMenu = RegionalProfiles::Find(code) != nullptr || std::string(code) == "IRBS"; // (Spanish Black: as when it had a profile)
+        regionalMenu = RegionalProfiles::Find(code.c_str()) != nullptr || code == "IRBS"; // (Spanish Black: as when it had a profile)
         if (!on) return;
         Fw = &fw;
         auto find = [&](const char* name) {
