@@ -1,0 +1,42 @@
+# Generated from your own game build: never commit (it is the game's code).
+/gen/
+# Build output
+/build/
+/build-*/
+# The Google sign-in client for cloud saves (an id, then its secret): never commit.
+fulldex-google-client.txt
+# The Android build: downloaded NDK and SDL2, the signing key, and the APK, which
+# contains the game (tools/android/skeleton.apk does not, and is kept).
+/android/
+/*.apk
+# Game files, saves and save states
+/roms/
+/saves/
+*.nds
+*.gba
+*.gb
+*.gbc
+*.3ds
+*.sav
+*.srm
+*.dsv
+*.sav.state
+*.state
+*.st
+*.sbin
+*.nef
+# Per-user settings and test output
+ssrecomp.cfg
+/build.log
+/game.log
+/test/
+__pycache__/
+/ssrecomp.rom
+/gen.new/
+/dist/
+.DS_Store
+# The Google sign-in client, mounted for builds; never commit it.
+fulldex-google-client.txt
+# The GBA games' box art (Nintendo's artwork): not distributed; gba/tools/embed_art.py
+# embeds it at build time if present.
+/gba/art/

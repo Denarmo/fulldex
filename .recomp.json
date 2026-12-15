@@ -1,0 +1,17 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Pokémon SoulSilver",
+  "wikidata": "Q50277132",
+  "system": "NDS",
+  "type": "recomp",
+  "original": { "region": "USA", "serial": "IPGE", "sha1": "f8dc38ea20c17541a43b58c5e6d18c1732c7e582" },
+  "project": "ssrecomp",
+  "status": "in-progress",
+  "targets": ["Linux", "Windows"],
+  "toolchain": "ssrecomp",
+  "approach": "Static recompilation of the ARM9 code to C++, melonDS core as hardware runtime, SDL2 frontend",
+  "maintainers": [{ "name": "ClickingMaster", "link": "https://github.com/ClickingMaster" }],
+  "help": ["Testing on Windows", "Testing on ARM Linux hardware", "Android port", "Playtesting later-game screens"],
+  "tags": ["single-screen", "widescreen", "60fps", "controller", "ai-assisted"],
+  "notes": "Plays on one screen: the two DS screens are merged into one 16:9 layout per situation (overworld, battles, menus), with a widescreen 3D renderer and 60 fps frame interpolation. A setup program recompiles and builds the game on the player's machine using their own copy; no game code is distributed. Built with AI assistance."
+}
