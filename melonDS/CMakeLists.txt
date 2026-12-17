@@ -57,6 +57,8 @@ function(detect_architecture symbol arch)
     endif()
 endfunction()
 
+detect_architecture("_M_X64" x86_64)
+detect_architecture("_M_ARM64" ARM64)
 detect_architecture("__x86_64__" x86_64)
 detect_architecture("__i386__" x86)
 detect_architecture("__arm__" ARM)

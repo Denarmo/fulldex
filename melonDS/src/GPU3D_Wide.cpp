@@ -875,7 +875,7 @@ struct WideAccess
             const char* v = getenv("SSR_WIDE_LISTS");
             return v ? (v[0] == '1' ? 1 : 0) : -1;
         }();
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__ANDROID__)
         const bool on = env != 0;
 #else
         const bool on = env == 1;

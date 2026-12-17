@@ -512,3 +512,28 @@ unsigned rc_current_frame()
 {
     return rc_frame;
 }
+
+void rc_unload()
+{
+    SsrWatch.Hook = nullptr;
+    SsrWatch.Bitmap = nullptr;
+    watchNds = nullptr;
+    watchBitmap.clear();
+    watchFirst.clear();
+    watchList.clear();
+    sectionShared.clear();
+    probes.clear();
+    probeHead.clear();
+    chunkHasProbe.clear();
+    portableImages.clear();
+    portableImageBase.clear();
+    retryDelay.clear();
+    chunkLastFrame.clear();
+    chunkStart.clear();
+    chunkEnd.clear();
+    memset(rc_section_last_frame, 0, sizeof(rc_section_last_frame));
+    rc_frame = 1;
+    std::fill(viewMain.begin(), viewMain.end(), 0);
+    std::fill(viewItcm.begin(), viewItcm.end(), 0);
+    std::fill(viewBios.begin(), viewBios.end(), 0);
+}

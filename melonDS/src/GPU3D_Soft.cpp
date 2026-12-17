@@ -26,8 +26,8 @@
 #include "GPU.h"
 
 extern bool rc_3d_render_skip; // ssrecomp: GPU.cpp
-#if defined(__ANDROID__) && defined(OGLRENDERER_ENABLED)
-namespace melonDS { void SsrKeepThreadOffSmallCores(); } // ssrecomp: GPU3D_WideGpu_GL.cpp
+#if defined(__ANDROID__)
+#include "SsrThreads.h"
 #endif
 
 namespace melonDS
@@ -1798,7 +1798,7 @@ void SoftRenderer::RestartFrame(GPU& gpu)
 
 void SoftRenderer::RenderThreadFunc(GPU& gpu)
 {
-#if defined(__ANDROID__) && defined(OGLRENDERER_ENABLED)
+#if defined(__ANDROID__)
     SsrKeepThreadOffSmallCores(); // ssrecomp
 #endif
     for (;;)

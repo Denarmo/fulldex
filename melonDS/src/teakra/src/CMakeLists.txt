@@ -1,6 +1,6 @@
 include(CreateDirectoryGroups)
 
-add_library(teakra
+add_library(melon_teakra
     ../include/teakra/disassembler.h
     ../include/teakra/teakra.h
     ahbm.cpp
@@ -35,28 +35,29 @@ add_library(teakra
 )
 
 if (TEAKRA_BUILD_UNIT_TESTS)
-    target_sources(teakra PUBLIC
+    target_sources(melon_teakra PUBLIC
         test.h
         test_generator.cpp
         test_generator.h
     )
 endif()
 
-create_target_directory_groups(teakra)
+create_target_directory_groups(melon_teakra)
 
-target_link_libraries(teakra PRIVATE Threads::Threads)
-target_include_directories(teakra
+target_compile_definitions(melon_teakra PUBLIC Teakra=MelonTeakra)
+target_link_libraries(melon_teakra PRIVATE Threads::Threads)
+target_include_directories(melon_teakra
                            PUBLIC ../include
                            PRIVATE .)
-target_compile_options(teakra PRIVATE ${TEAKRA_CXX_FLAGS})
+target_compile_options(melon_teakra PRIVATE ${TEAKRA_CXX_FLAGS})
 
-add_library(teakra_c
+add_library(melon_teakra_c
     ../include/teakra/disassembler_c.h
     ../include/teakra/teakra_c.h
     disassembler_c.cpp
     teakra_c.cpp
 )
-target_link_libraries(teakra_c PRIVATE teakra)
+target_link_libraries(melon_teakra_c PRIVATE melon_teakra)
 
 if (TEAKRA_BUILD_TOOLS)
     add_subdirectory(coff_reader)

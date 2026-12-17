@@ -31,14 +31,14 @@ std::mutex globalMutex;
 static constexpr size_t NumCodeMemSlices = 4;
 static constexpr size_t CodeMemoryAlignedSize = NumCodeMemSlices * CodeMemorySliceSize;
 
-// I haven't heard of pages larger than 16 KB
-u8 CodeMemory[CodeMemoryAlignedSize + 16*1024];
+u8* CodeMemoryBase = nullptr;
+u8* AlignedCodeMemory = nullptr;
 
 u32 AvailableCodeMemSlices = (1 << NumCodeMemSlices) - 1;
 
 u8* GetAlignedCodeMemoryStart()
 {
-    return reinterpret_cast<u8*>((reinterpret_cast<intptr_t>(CodeMemory) + (16*1024-1)) & ~static_cast<intptr_t>(16*1024-1));
+    return AlignedCodeMemory;
 }
 #endif
 
@@ -78,13 +78,16 @@ void FreeCodeMem(void* codeMem)
     std::lock_guard guard(globalMutex);
 
 #if !defined(APPLE_AARCH64) && !defined(__NetBSD__) && !defined(__OpenBSD__) && !defined(__SWITCH__)
-    for (int i = 0; i < NumCodeMemSlices; i++)
+    if (AlignedCodeMemory)
     {
-        if (codeMem == &GetAlignedCodeMemoryStart()[CodeMemorySliceSize * i])
+        for (int i = 0; i < NumCodeMemSlices; i++)
         {
-            //printf("freeing slice\n");
-            AvailableCodeMemSlices |= 1 << i;
-            return;
+            if (codeMem == &GetAlignedCodeMemoryStart()[CodeMemorySliceSize * i])
+            {
+                //printf("freeing slice\n");
+                AvailableCodeMemSlices |= 1 << i;
+                return;
+            }
         }
     }
 #endif
@@ -106,13 +109,22 @@ void Init()
     if (RefCounter == 1)
     {
         #if defined(__SWITCH__)
-        #elif defined(_WIN32)
-            DWORD dummy;
-            VirtualProtect(GetAlignedCodeMemoryStart(), CodeMemoryAlignedSize, PAGE_EXECUTE_READWRITE, &dummy);
-        #elif defined(APPLE_AARCH64) || defined(__NetBSD__) || defined(__OpenBSD__)
-            // Apple aarch64 always uses dynamic allocation
-        #else
-            mprotect(GetAlignedCodeMemoryStart(), CodeMemoryAlignedSize, PROT_EXEC | PROT_READ | PROT_WRITE);
+        #elif !defined(APPLE_AARCH64) && !defined(__NetBSD__) && !defined(__OpenBSD__)
+            #if defined(_WIN32)
+                CodeMemoryBase = static_cast<u8*>(VirtualAlloc(nullptr, CodeMemoryAlignedSize + 16*1024, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+            #else
+                CodeMemoryBase = static_cast<u8*>(mmap(nullptr, CodeMemoryAlignedSize + 16*1024, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+                if (CodeMemoryBase == MAP_FAILED)
+                    CodeMemoryBase = nullptr;
+            #endif
+            if (CodeMemoryBase)
+            {
+                AlignedCodeMemory = reinterpret_cast<u8*>((reinterpret_cast<intptr_t>(CodeMemoryBase) + (16*1024-1)) & ~static_cast<intptr_t>(16*1024-1));
+                #if !defined(_WIN32)
+                    mprotect(AlignedCodeMemory, CodeMemoryAlignedSize, PROT_EXEC | PROT_READ | PROT_WRITE);
+                #endif
+            }
+            AvailableCodeMemSlices = CodeMemoryBase ? ((1u << NumCodeMemSlices) - 1u) : 0u;
         #endif
 
         ARMJIT_Memory::RegisterFaultHandler();
@@ -127,6 +139,19 @@ void DeInit()
     if (RefCounter == 0)
     {
         ARMJIT_Memory::UnregisterFaultHandler();
+        #if !defined(APPLE_AARCH64) && !defined(__NetBSD__) && !defined(__OpenBSD__) && !defined(__SWITCH__)
+            if (CodeMemoryBase)
+            {
+                #if defined(_WIN32)
+                    VirtualFree(CodeMemoryBase, 0, MEM_RELEASE);
+                #else
+                    munmap(CodeMemoryBase, CodeMemoryAlignedSize + 16*1024);
+                #endif
+                CodeMemoryBase = nullptr;
+                AlignedCodeMemory = nullptr;
+                AvailableCodeMemSlices = 0;
+            }
+        #endif
     }
 }
 

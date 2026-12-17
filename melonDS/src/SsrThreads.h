@@ -19,6 +19,11 @@
 // Elsewhere this does nothing.
 #pragma once
 
+#ifdef __ANDROID__
+#include <cstdio>
+#include <cstdlib>
+#include <sched.h>
+#endif
 #ifdef __SWITCH__
 #include <atomic>
 #include <cstdint>
@@ -80,8 +85,43 @@ inline bool SsrWideCore0()
 // role: 0 for the DS-resolution 3D thread, 1, 2, ... for the widescreen drawing threads, -1
 // for the thread that builds the wide view's polygon lists (GPU3D_Wide.cpp, ListHelper), -2 for
 // the one that sends the pictures to the graphics chip (GPU3D_WideGpu.cpp, WideGpuSend).
+inline void SsrKeepThreadOffSmallCores()
+{
+#ifdef __ANDROID__
+    if (getenv("SSR_WIDEGPU_ANYCORE")) return;
+    long top[64] {}, lowest = 0, highest = 0;
+    int n = 0;
+    for (; n < 64; n++)
+    {
+        char path[96];
+        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", n);
+        FILE* f = fopen(path, "r");
+        if (!f) break;
+        if (fscanf(f, "%ld", &top[n]) != 1) top[n] = 0;
+        fclose(f);
+        if (!n || top[n] < lowest) lowest = top[n];
+        if (top[n] > highest) highest = top[n];
+    }
+    if (n < 2 || lowest == highest || lowest <= 0) return;
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    int kept = 0;
+    for (int i = 0; i < n; i++)
+        if (top[i] > lowest)
+        {
+            CPU_SET(i, &set);
+            kept++;
+        }
+    if (kept && sched_setaffinity(0, sizeof(set), &set) == 0)
+        fprintf(stderr, "[ssr] helper thread pinned to %d faster cores of %d\n", kept, n);
+#endif
+}
+
 inline void SsrHelperThreadStart(int role)
 {
+#ifdef __ANDROID__
+    SsrKeepThreadOffSmallCores();
+#endif
 #ifdef __SWITCH__
     const uint32_t currentThread = 0xFFFF8000; // libnx's CUR_THREAD_HANDLE
     if (role == -2)

@@ -198,8 +198,8 @@ target_include_directories(core PUBLIC "${CMAKE_CURRENT_BINARY_DIR}")
 set(BUILD_SHARED_LIBS OFF)
 add_subdirectory(teakra EXCLUDE_FROM_ALL)
 # Workaround for building teakra with -O0 on Windows either failing or hanging forever
-target_compile_options(teakra PRIVATE "$<$<CONFIG:DEBUG>:-Og>")
-target_link_libraries(core PRIVATE teakra)
+target_compile_options(melon_teakra PRIVATE "$<$<CONFIG:DEBUG>:-Og>")
+target_link_libraries(core PRIVATE melon_teakra)
 
 if (NOT MSVC)
     # MSVC has its own compiler flag syntax; if we ever support it,
@@ -214,6 +214,7 @@ endif()
 
 # Fix xxhash compile errors when using -Og
 # See https://github.com/Cyan4973/xxHash/blob/136cc1f8fe4d5ea62a7c16c8424d4fa5158f6d68/README.md?plain=1#L159-L163
+target_compile_definitions(core PUBLIC XXH_NAMESPACE=melonDS_)
 target_compile_definitions(core PRIVATE $<$<CONFIG:DEBUG>:XXH_NO_INLINE_HINTS=1>)
 
 find_library(m MATH_LIBRARY)
@@ -236,7 +237,9 @@ if (WIN32)
 
     if (NOT MINGW)
         find_path(DIRENT_INCLUDE_DIRS "dirent.h")
-        target_include_directories(core PUBLIC ${DIRENT_INCLUDE_DIRS})
+        if (DIRENT_INCLUDE_DIRS)
+            target_include_directories(core PUBLIC ${DIRENT_INCLUDE_DIRS})
+        endif()
     endif()
 elseif(NOT APPLE AND NOT HAIKU)
     check_library_exists(rt shm_open "" NEED_LIBRT)
@@ -266,10 +269,14 @@ endif()
 # ssrecomp: the widescreen rasteriser is a hot per-pixel loop. AVX2 only on x86 machines
 # that have it (the game is compiled on the machine it runs on; not when building for
 # another device, e.g. Android); ARM gets NEON by default.
-set(SSR_WIDE_FLAGS -O3 -ffast-math)
+if (MSVC)
+    set(SSR_WIDE_FLAGS /O2 /fp:fast)
+else()
+    set(SSR_WIDE_FLAGS -O3 -ffast-math)
+endif()
 option(SSR_PORTABLE_X86 "Avoid host-specific AVX2/FMA instructions" OFF)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT CMAKE_CROSSCOMPILING
-   AND NOT SSR_PORTABLE_X86)
+   AND NOT SSR_PORTABLE_X86 AND NOT MSVC)
     include(CheckCXXSourceRuns)
     set(CMAKE_REQUIRED_FLAGS "-mavx2 -mfma")
     check_cxx_source_runs("int main() { return __builtin_cpu_supports(\"avx2\") && __builtin_cpu_supports(\"fma\") ? 0 : 1; }"

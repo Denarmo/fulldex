@@ -9,6 +9,7 @@
 // context can be current on one thread at a time.
 #ifdef OGLRENDERER_ENABLED
 #include "GPU3D_WideGpu.h"
+#include "SsrThreads.h"
 
 #include <condition_variable>
 #include <cstdio>
@@ -433,40 +434,8 @@ private:
 namespace
 {
 #ifdef __ANDROID__
-// A phone's processor has small cores beside its fast ones, and the system likes to put a thread
-// that mostly waits on a small one at a low clock. This thread's work is short but the emulation
-// waits for it (the picture's draw calls and its copy out of the graphics chip: now and then 6 to
-// 11 ms instead of 2, a frame shown late). So it is kept off the smallest cores: those whose top
-// clock is the lowest of all, when the cores differ. SSR_WIDEGPU_ANYCORE=1 leaves it alone.
-void KeepOffSmallCores()
-{
-    if (getenv("SSR_WIDEGPU_ANYCORE")) return;
-    long top[64] {}, lowest = 0, highest = 0;
-    int n = 0;
-    for (; n < 64; n++)
-    {
-        char path[96];
-        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", n);
-        FILE* f = fopen(path, "r");
-        if (!f) break;
-        if (fscanf(f, "%ld", &top[n]) != 1) top[n] = 0;
-        fclose(f);
-        if (!n || top[n] < lowest) lowest = top[n];
-        if (top[n] > highest) highest = top[n];
-    }
-    if (n < 2 || lowest == highest || lowest <= 0) return;
-    cpu_set_t set;
-    CPU_ZERO(&set);
-    int kept = 0;
-    for (int i = 0; i < n; i++)
-        if (top[i] > lowest)
-        {
-            CPU_SET(i, &set);
-            kept++;
-        }
-    if (kept && sched_setaffinity(0, sizeof(set), &set) == 0)
-        fprintf(stderr, "[widegpu] its thread keeps to the %d faster cores of %d\n", kept, n);
-}
+// Kept in SsrThreads.h so software 3D and widescreen helpers use it even when OGL is disabled.
+void KeepOffSmallCores() { SsrKeepThreadOffSmallCores(); }
 #endif
 
 // WideGpuGL on a thread of its own, its context current there for as long as it runs. Submit
@@ -636,9 +605,7 @@ std::unique_ptr<WideGpuBackend> WideGpuMakeGL(std::string& info)
 
 #ifdef __ANDROID__
 // The same for the software renderer's 3D thread (GPU3D_Soft.cpp). While fast forwarding it draws
-// one picture in several frames, mostly waits, and was put on a small core: 12 ms a picture
-// instead of 4, with the emulation waiting for it.
-void SsrKeepThreadOffSmallCores() { KeepOffSmallCores(); }
+// SsrKeepThreadOffSmallCores is defined in SsrThreads.h.
 #endif
 }
 #endif

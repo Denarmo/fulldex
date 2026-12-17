@@ -9,8 +9,11 @@
 #include <cstdint>
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdlib>
+#include <functional>
+#include <mutex>
 #include <thread>
 #include <vector>
 #include <SDL.h>
@@ -1779,14 +1782,92 @@ inline void MergedCompose(const Scene& scene, const ScreenImage screens[2], int 
         }
     };
 
-    // Small pictures are not worth starting threads for.
+    // Small pictures are not worth dispatching across threads.
     int threads = (size_t)outW * outH < 400000 ? 1 : (int)std::thread::hardware_concurrency() / 2;
     if (threads < 1) threads = 1;
     if (threads > 6) threads = 6;
-    std::vector<std::thread> pool;
-    for (int i = 1; i < threads; i++) pool.emplace_back(rows, outH * i / threads, outH * (i + 1) / threads);
-    rows(0, outH / threads);
-    for (auto& t : pool) t.join();
+    if (threads == 1)
+    {
+        rows(0, outH);
+        return;
+    }
+
+    struct ComposePool
+    {
+        std::mutex mu;
+        std::condition_variable cvWork, cvDone;
+        std::vector<std::thread> workers;
+        const std::function<void(int, int)>* fn = nullptr;
+        int totalH = 0, totalThreads = 1;
+        uint64_t gen = 0;
+        int pending = 0;
+        bool stop = false;
+
+        ~ComposePool()
+        {
+            {
+                std::lock_guard<std::mutex> lk(mu);
+                stop = true;
+                gen++;
+            }
+            cvWork.notify_all();
+            for (auto& w : workers) w.join();
+        }
+
+        void Run(int tCount, int outHVal, const std::function<void(int, int)>& f)
+        {
+            const int needWorkers = tCount - 1;
+            if ((int)workers.size() < needWorkers)
+            {
+                const int startIdx = (int)workers.size();
+                for (int idx = startIdx; idx < needWorkers; idx++)
+                {
+                    workers.emplace_back([this, idx] {
+                        uint64_t seen = 0;
+                        for (;;)
+                        {
+                            const std::function<void(int, int)>* workFn = nullptr;
+                            int h = 0, tc = 1;
+                            {
+                                std::unique_lock<std::mutex> lk(mu);
+                                cvWork.wait(lk, [&] { return stop || (gen != seen && idx < totalThreads - 1); });
+                                if (stop) return;
+                                seen = gen;
+                                workFn = fn;
+                                h = totalH;
+                                tc = totalThreads;
+                            }
+                            const int slot = idx + 1;
+                            (*workFn)(h * slot / tc, h * (slot + 1) / tc);
+                            {
+                                std::lock_guard<std::mutex> lk(mu);
+                                if (--pending == 0) cvDone.notify_one();
+                            }
+                        }
+                    });
+                }
+            }
+            {
+                std::lock_guard<std::mutex> lk(mu);
+                fn = &f;
+                totalH = outHVal;
+                totalThreads = tCount;
+                pending = needWorkers;
+                gen++;
+            }
+            cvWork.notify_all();
+            f(0, outHVal / tCount);
+            {
+                std::unique_lock<std::mutex> lk(mu);
+                cvDone.wait(lk, [&] { return pending == 0; });
+                fn = nullptr;
+            }
+        }
+    };
+
+    static ComposePool pool;
+    const std::function<void(int, int)> rowFn = rows;
+    pool.Run(threads, outH, rowFn);
 }
 
 // Maps a position in base pixels to touchscreen coordinates, through whichever
